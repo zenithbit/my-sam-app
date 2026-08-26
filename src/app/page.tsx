@@ -12,8 +12,6 @@ import {
   Share2,
   RotateCcw,
   Undo2,
-  Minus,
-  Plus,
   X,
   Crown,
   TrendingDown,
@@ -324,6 +322,42 @@ export default function Home() {
     adjustInput(idx, val);
   }
 
+  function toggleSign(idx: number) {
+    setActiveInputIdx(idx);
+    setInputs((prev) => {
+      const next = [...prev];
+      const raw = next[idx].trim();
+      if (raw === "" || raw === "-") {
+        next[idx] = raw === "-" ? "" : "-";
+        return next;
+      }
+      const n = parseFloat(raw);
+      if (!isNaN(n)) {
+        next[idx] = n === 0 ? "" : String(-n);
+      } else {
+        next[idx] = raw.startsWith("-") ? raw.slice(1) : `-${raw}`;
+      }
+      return next;
+    });
+    setError("");
+  }
+
+  function balancePlayer(idx: number) {
+    setActiveInputIdx(idx);
+    const othersSum = inputs.reduce((sum, v, i) => {
+      if (i === idx) return sum;
+      const n = parseFloat(v);
+      return sum + (isNaN(n) ? 0 : n);
+    }, 0);
+    const balanced = -othersSum;
+    setInputs((prev) => {
+      const next = [...prev];
+      next[idx] = balanced === 0 ? "" : String(balanced);
+      return next;
+    });
+    setError("");
+  }
+
   function handleFocus(e: React.FocusEvent<HTMLInputElement>, idx: number) {
     setActiveInputIdx(idx);
     e.target.select();
@@ -478,6 +512,15 @@ export default function Home() {
   }, 0);
   const hasAnyInput = inputs.some((v) => v !== "");
   const sumOk = inputSum === 0 && hasAnyInput;
+
+  const balanceValue =
+    activeInputIdx !== null
+      ? -inputs.reduce((sum, v, i) => {
+          if (i === activeInputIdx) return sum;
+          const n = parseFloat(v);
+          return sum + (isNaN(n) ? 0 : n);
+        }, 0)
+      : 0;
 
   const historyGrid = { gridTemplateColumns: `2.5rem repeat(${count}, 1fr)` };
 
@@ -692,32 +735,37 @@ export default function Home() {
               return (
                 <div
                   key={i}
-                  className={`flex flex-col gap-2 rounded-xl px-3 py-2.5 transition-all duration-150 cursor-pointer ${
+                  className={`flex items-center gap-2 rounded-xl px-3 py-2 transition-all duration-150 cursor-pointer ${
                     isActive
                       ? "bg-white/[0.05] ring-1 ring-blue/25"
                       : "bg-white/[0.02]"
                   }`}
                   onClick={() => setActiveInputIdx(i)}
                 >
-                  <span className="text-sm font-semibold text-foreground/80 leading-snug">
+                  <span className="flex-1 min-w-0 text-sm font-semibold text-foreground/80 leading-snug">
                     {name}
                   </span>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      className="min-w-10 min-h-10 rounded-xl game-card-elevated text-muted flex items-center justify-center hover:bg-white/[0.06] hover:text-foreground active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
+                      className={`min-w-10 min-h-10 rounded-xl game-card-elevated flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20 ${
+                        displayScore < 0
+                          ? "text-rose bg-rose/10 hover:bg-rose/15"
+                          : "text-muted hover:bg-white/[0.06] hover:text-foreground"
+                      }`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        adjustInput(i, -1);
+                        toggleSign(i);
                       }}
-                      aria-label={`Giảm điểm ${name}`}
+                      aria-label={`Đảo dấu điểm ${name}`}
+                      title="Đảo dấu (+/−)"
                     >
-                      <Minus className="w-4 h-4" strokeWidth={2.5} />
+                      <span className="text-sm font-black leading-none">±</span>
                     </button>
 
                     <input
-                      className={`input-field flex-1 min-w-0 h-10 px-2 text-center text-base font-black placeholder:text-muted/50 tabular-nums ${scoreClass(displayScore)}`}
+                      className={`input-field w-[5rem] h-10 px-2 text-center text-base font-black placeholder:text-muted/50 tabular-nums ${scoreClass(displayScore)}`}
                       type="text"
                       inputMode="numeric"
                       placeholder="0"
@@ -725,18 +773,6 @@ export default function Home() {
                       onChange={(e) => handleInput(i, e.target.value)}
                       onFocus={(e) => handleFocus(e, i)}
                     />
-
-                    <button
-                      type="button"
-                      className="min-w-10 min-h-10 rounded-xl game-card-elevated text-muted flex items-center justify-center hover:bg-white/[0.06] hover:text-foreground active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        adjustInput(i, 1);
-                      }}
-                      aria-label={`Tăng điểm ${name}`}
-                    >
-                      <Plus className="w-4 h-4" strokeWidth={2.5} />
-                    </button>
                   </div>
                 </div>
               );
@@ -744,18 +780,42 @@ export default function Home() {
           </div>
 
           {/* Quick values */}
-          <div className="flex items-center gap-1.5 mt-2.5">
-            <span className="text-[10px] text-muted font-medium shrink-0">Nhanh</span>
-            {QUICK_VALUES.map((v) => (
+          <div className="mt-2.5 space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] text-muted font-medium shrink-0 w-8">+</span>
+              {QUICK_VALUES.map((v) => (
+                <button
+                  key={`plus-${v}`}
+                  type="button"
+                  className="flex-1 min-h-9 rounded-lg bg-white/[0.03] border border-white/[0.06] text-xs font-bold text-muted hover:bg-blue/10 hover:text-blue hover:border-blue/15 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/25"
+                  onClick={() => applyQuickValue(v)}
+                >
+                  +{v}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] text-rose/70 font-bold shrink-0 w-8">−</span>
+              {QUICK_VALUES.map((v) => (
+                <button
+                  key={`minus-${v}`}
+                  type="button"
+                  className="flex-1 min-h-9 rounded-lg bg-rose/[0.04] border border-rose/10 text-xs font-bold text-rose/80 hover:bg-rose/10 hover:border-rose/20 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose/25"
+                  onClick={() => applyQuickValue(-v)}
+                >
+                  −{v}
+                </button>
+              ))}
+            </div>
+            {activeInputIdx !== null && inputSum !== 0 && (
               <button
-                key={v}
                 type="button"
-                className="flex-1 min-h-9 rounded-lg bg-white/[0.03] border border-white/[0.06] text-xs font-bold text-muted hover:bg-blue/10 hover:text-blue hover:border-blue/15 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/25"
-                onClick={() => applyQuickValue(v)}
+                className="w-full min-h-9 rounded-lg border border-gold/20 bg-gold/5 text-xs font-bold text-gold hover:bg-gold/10 active:scale-[0.99] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/30"
+                onClick={() => balancePlayer(activeInputIdx)}
               >
-                +{v}
+                Cân = 0 cho {state.names[activeInputIdx]} → {fmt(balanceValue)}
               </button>
-            ))}
+            )}
           </div>
 
           {/* Validation */}
