@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { syncMatch } from "@/lib/sync-match";
 
 const STORAGE_KEY = "sam-loc-game";
 const MIN_PLAYERS = 2;
@@ -20,6 +21,7 @@ interface GameState {
   names: string[];
   totals: number[];
   history: number[][];
+  matchId?: string;
 }
 
 type PresetType = "sam" | "bat-sam" | "tu-quy";
@@ -236,11 +238,23 @@ export default function Home() {
       setError(`Tổng điểm hiện tại = ${sum}. Tổng phải bằng 0 để chốt ván.`);
       return;
     }
-    setState((prev) => ({
-      ...prev,
-      totals: prev.totals.map((t, i) => t + parsed[i]),
-      history: [...prev.history, parsed],
-    }));
+    setState((prev) => {
+      const matchId = prev.matchId ?? crypto.randomUUID();
+      const next: GameState = {
+        ...prev,
+        matchId,
+        totals: prev.totals.map((t, i) => t + parsed[i]),
+        history: [...prev.history, parsed],
+      };
+      void syncMatch({
+        id: matchId,
+        names: next.names,
+        totals: next.totals,
+        history: next.history,
+        status: "in_progress",
+      });
+      return next;
+    });
     setInputs(Array(count).fill(""));
     setError("");
   }
@@ -249,20 +263,41 @@ export default function Home() {
     setState((prev) => {
       if (prev.history.length === 0) return prev;
       const last = prev.history[prev.history.length - 1];
-      return {
+      const next: GameState = {
         ...prev,
         totals: prev.totals.map((t, i) => t - last[i]),
         history: prev.history.slice(0, -1),
       };
+      if (next.matchId && next.history.length > 0) {
+        void syncMatch({
+          id: next.matchId,
+          names: next.names,
+          totals: next.totals,
+          history: next.history,
+          status: "in_progress",
+        });
+      }
+      return next;
     });
   }
 
   function handleReset() {
-    setState((prev) => ({
-      names: [...prev.names],
-      totals: Array(prev.names.length).fill(0),
-      history: [],
-    }));
+    setState((prev) => {
+      if (prev.matchId && prev.history.length > 0) {
+        void syncMatch({
+          id: prev.matchId,
+          names: prev.names,
+          totals: prev.totals,
+          history: prev.history,
+          status: "completed",
+        });
+      }
+      return {
+        names: [...prev.names],
+        totals: Array(prev.names.length).fill(0),
+        history: [],
+      };
+    });
     setInputs(Array(count).fill(""));
     setError("");
     setShowResetConfirm(false);
