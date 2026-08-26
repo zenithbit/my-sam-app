@@ -1,30 +1,299 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* MASTER — brand palette */
+  --color-brand: #1c1917;
+  --color-brand-secondary: #44403c;
+  --color-cta: #ca8a04;
+
+  /* Scoreboard dark overrides (pages/scoreboard.md) */
+  --background: #0b0b0f;
+  --foreground: #fafafa;
+  --card: #141418;
+  --card-elevated: #1c1c24;
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.1);
+  --muted: #71717a;
+
+  /* Semantic accents */
+  --emerald: #34d399;
+  --blue: #3b82f6;
+  --gold: #ca8a04;
+  --amber: #f59e0b;
+  --rose: #f43f5e;
+
+  /* MASTER — spacing */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4rem;
+
+  /* MASTER — shadows (dark-adapted) */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.3);
+  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.4);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --color-card: var(--card);
+  --color-card-elevated: var(--card-elevated);
+  --color-brand: var(--color-brand);
+  --color-brand-secondary: var(--color-brand-secondary);
+  --color-cta: var(--color-cta);
+  --color-emerald: var(--emerald);
+  --color-blue: var(--blue);
+  --color-gold: var(--gold);
+  --color-amber: var(--amber);
+  --color-rose: var(--rose);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: contain;
 }
 
-button, a {
+button,
+a,
+[role="button"] {
   touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* MASTER — typography (exaggerated minimalism) */
+.heading-display {
+  font-size: clamp(1.375rem, 5vw, 2rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.score-display {
+  font-size: clamp(1.5rem, 6vw, 1.75rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.label-caps {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* MASTER — buttons (scoreboard: blue primary actions) */
+.btn-commit {
+  background: linear-gradient(to bottom, var(--blue), #2563eb);
+  color: white;
+  border-radius: 1rem;
+  font-weight: 700;
+  transition: all 200ms ease;
+  cursor: pointer;
+  box-shadow: var(--shadow-lg), 0 4px 14px rgba(59, 130, 246, 0.25);
+}
+
+.btn-commit:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-commit:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35);
+}
+
+.btn-commit:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--foreground);
+  border: 2px solid var(--border-strong);
+  border-radius: 1rem;
+  font-weight: 600;
+  transition: all 200ms ease;
+  cursor: pointer;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.btn-secondary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  background: #e11d48;
+  color: white;
+  border-radius: 1rem;
+  font-weight: 700;
+  transition: all 200ms ease;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+}
+
+.btn-danger:hover {
+  background: #f43f5e;
+}
+
+.btn-danger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.35);
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--foreground);
+  border-radius: 1rem;
+  font-weight: 600;
+  transition: all 200ms ease;
+  cursor: pointer;
+}
+
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.btn-ghost:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+
+/* MASTER — cards */
+.game-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-md);
+  transition: box-shadow 200ms ease;
+}
+
+.game-card-elevated {
+  background: var(--card-elevated);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-md);
+}
+
+/* MASTER — inputs */
+.input-field {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  background: var(--background);
+  color: var(--foreground);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.input-field:focus {
+  border-color: rgba(59, 130, 246, 0.5);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+/* MASTER — modals */
+.modal-overlay {
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(4px);
+}
+
+.modal-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: var(--space-xl);
+  box-shadow: var(--shadow-xl);
+  max-width: 500px;
+  width: 90%;
+}
+
+/* App canvas */
+.bg-game {
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -15%, rgba(202, 138, 4, 0.05), transparent),
+    radial-gradient(ellipse 50% 35% at 100% 100%, rgba(52, 211, 153, 0.04), transparent),
+    var(--background);
+}
+
+/* Motion */
+@keyframes score-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.animate-score-pop {
+  animation: score-pop 200ms ease-out;
+}
+
+@keyframes leader-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2), 0 0 16px rgba(52, 211, 153, 0.06);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35), 0 0 24px rgba(52, 211, 153, 0.1);
+  }
+}
+
+.animate-leader-glow {
+  animation: leader-glow 2.5s ease-in-out infinite;
+}
+
+@keyframes card-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-card-enter {
+  animation: card-enter 220ms ease-out;
+}
+
+@keyframes action-press {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+
+.animate-action-press {
+  animation: action-press 150ms ease-out;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }

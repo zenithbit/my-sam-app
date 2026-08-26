@@ -1,6 +1,29 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  Spade,
+  Heart,
+  Diamond,
+  Club,
+  Zap,
+  Settings,
+  UserPlus,
+  Share2,
+  RotateCcw,
+  Undo2,
+  Minus,
+  Plus,
+  X,
+  Crown,
+  TrendingDown,
+  Check,
+  CheckCircle2,
+  AlertCircle,
+  History,
+  Layers,
+  type LucideIcon,
+} from "lucide-react";
 import { syncMatch } from "@/lib/sync-match";
 
 const STORAGE_KEY = "sam-loc-game";
@@ -8,8 +31,10 @@ const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 5;
 const DEFAULT_NAMES = ["Cường", "Phúc", "Sơn", "Chiến", "Hùng"];
 const NAME_POOL = ["Cường", "Phúc", "Sơn", "Chiến", "Hùng"];
+const PLAYER_SUITS: LucideIcon[] = [Spade, Heart, Diamond, Club];
+const HEADER_SUITS = [Club, Diamond, Spade, Heart] as const;
+const QUICK_VALUES = [1, 2, 5, 10] as const;
 
-// Tailwind requires static strings — all values must appear literally in source.
 const GRID_COLS: Record<number, string> = {
   2: "grid-cols-2",
   3: "grid-cols-3",
@@ -32,72 +57,99 @@ interface PresetModal {
   player2: number | null;
 }
 
-// All Tailwind color strings must be static literals in source.
-const PRESET_CONFIG: Record<PresetType, {
-  label: string;
-  icon: string;
-  twoPlayers: boolean;
-  p1Label: string;
-  p2Label?: string;
-  btnClass: string;
-  sel1Class: string;
-  sel2Class?: string;
-}> = {
+const PRESET_CONFIG: Record<
+  PresetType,
+  {
+    label: string;
+    Icon: LucideIcon;
+    twoPlayers: boolean;
+    p1Label: string;
+    p2Label?: string;
+    accent: string;
+    accentBg: string;
+    accentBorder: string;
+    iconColor: string;
+    sel1Class: string;
+    sel2Class?: string;
+  }
+> = {
   sam: {
     label: "Sâm thắng",
-    icon: "♠",
+    Icon: Spade,
     twoPlayers: false,
     p1Label: "Ai sâm (thắng)?",
-    btnClass: "border border-emerald-800/60 text-emerald-400 hover:bg-emerald-950 active:bg-emerald-900",
-    sel1Class: "bg-emerald-600 text-white",
+    accent: "text-emerald",
+    accentBg: "bg-emerald/10",
+    accentBorder: "border-emerald/20",
+    iconColor: "text-emerald",
+    sel1Class: "bg-emerald text-white ring-2 ring-emerald/40",
   },
-"bat-sam": {
+  "bat-sam": {
     label: "Bắt sâm",
-    icon: "⚡",
+    Icon: Zap,
     twoPlayers: true,
     p1Label: "Ai bắt được?",
     p2Label: "Ai bị bắt?",
-    btnClass: "border border-blue-800/60 text-blue-400 hover:bg-blue-950 active:bg-blue-900",
-    sel1Class: "bg-emerald-600 text-white",
-    sel2Class: "bg-rose-600 text-white",
+    accent: "text-blue",
+    accentBg: "bg-blue/10",
+    accentBorder: "border-blue/20",
+    iconColor: "text-blue",
+    sel1Class: "bg-emerald text-white ring-2 ring-emerald/40",
+    sel2Class: "bg-rose text-white ring-2 ring-rose/40",
   },
   "tu-quy": {
     label: "Tứ quý chặt 2",
-    icon: "♦",
+    Icon: Diamond,
     twoPlayers: true,
     p1Label: "Ai chặt (Tứ quý)?",
     p2Label: "Ai bị chặt?",
-    btnClass: "border border-amber-800/60 text-amber-400 hover:bg-amber-950 active:bg-amber-900",
-    sel1Class: "bg-emerald-600 text-white",
-    sel2Class: "bg-rose-600 text-white",
+    accent: "text-amber",
+    accentBg: "bg-amber/10",
+    accentBorder: "border-amber/20",
+    iconColor: "text-amber",
+    sel1Class: "bg-emerald text-white ring-2 ring-emerald/40",
+    sel2Class: "bg-rose text-white ring-2 ring-rose/40",
   },
 };
 
-function computePreset(type: PresetType, p1: number, p2: number | null, count: number): number[] {
+function computePreset(
+  type: PresetType,
+  p1: number,
+  p2: number | null,
+  count: number
+): number[] {
   const scores = Array<number>(count).fill(0);
   switch (type) {
-    case "sam": {
+    case "sam":
       for (let i = 0; i < count; i++) {
         scores[i] = i === p1 ? 20 * (count - 1) : -20;
       }
       break;
-    }
-case "bat-sam": {
+    case "bat-sam":
       if (p2 !== null) {
         scores[p1] = 20 * (count - 1);
         scores[p2] = -(20 * (count - 1));
       }
       break;
-    }
-    case "tu-quy": {
+    case "tu-quy":
       if (p2 !== null) {
         scores[p1] = 20;
         scores[p2] = -20;
       }
       break;
-    }
   }
   return scores;
+}
+
+function presetHint(type: PresetType, count: number): string {
+  switch (type) {
+    case "sam":
+      return `+${20 * (count - 1)} / −20`;
+    case "bat-sam":
+      return `+${20 * (count - 1)} / −${20 * (count - 1)}`;
+    case "tu-quy":
+      return "+20 / −20";
+  }
 }
 
 function defaultState(): GameState {
@@ -118,13 +170,40 @@ function loadState(): GameState {
 }
 
 function scoreClass(n: number) {
-  if (n > 0) return "text-emerald-400";
-  if (n < 0) return "text-rose-400";
-  return "text-zinc-500";
+  if (n > 0) return "text-emerald";
+  if (n < 0) return "text-rose/90";
+  return "text-muted";
 }
 
 function fmt(n: number) {
   return n > 0 ? `+${n}` : String(n);
+}
+
+function suitIconColor(i: number) {
+  const idx = i % PLAYER_SUITS.length;
+  return idx === 1 || idx === 2 ? "text-rose/60" : "text-muted";
+}
+
+function AnimatedScore({ value, className = "" }: { value: number; className?: string }) {
+  const [pop, setPop] = useState(false);
+  const prev = useRef(value);
+
+  useEffect(() => {
+    if (prev.current !== value) {
+      setPop(true);
+      const t = setTimeout(() => setPop(false), 200);
+      prev.current = value;
+      return () => clearTimeout(t);
+    }
+  }, [value]);
+
+  return (
+    <span
+      className={`tabular-nums transition-colors duration-200 ${pop ? "animate-score-pop" : ""} ${scoreClass(value)} ${className}`}
+    >
+      {fmt(value)}
+    </span>
+  );
 }
 
 export default function Home() {
@@ -136,7 +215,11 @@ export default function Home() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [preset, setPreset] = useState<PresetModal | null>(null);
   const [showCopied, setShowCopied] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [activeInputIdx, setActiveInputIdx] = useState<number | null>(null);
+  const [pressedAction, setPressedAction] = useState<PresetType | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const loaded = loadState();
@@ -152,12 +235,27 @@ export default function Home() {
     if (editingIndex !== null) nameInputRef.current?.focus();
   }, [editingIndex]);
 
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setShowSettings(false);
+      }
+    }
+    if (showSettings) document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showSettings]);
+
   const count = state.names.length;
   const gameStarted = state.history.length > 0;
   const canAdd = count < MAX_PLAYERS && !gameStarted;
   const canRemove = count > MIN_PLAYERS && !gameStarted;
 
-  // ── Player management ──────────────────────────────────────────────────────
+  const rankings = state.names
+    .map((name, i) => ({ i, name, total: state.totals[i] }))
+    .sort((a, b) => b.total - a.total);
+  const rankMap = new Map(rankings.map((p, rank) => [p.i, rank + 1]));
+  const leaderIdx = gameStarted ? rankings[0].i : null;
+  const lastIdx = gameStarted && count > 1 ? rankings[rankings.length - 1].i : null;
 
   function addPlayer() {
     if (!canAdd) return;
@@ -182,8 +280,6 @@ export default function Home() {
     setInputs((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  // ── Name editing ───────────────────────────────────────────────────────────
-
   function startEditName(idx: number) {
     setEditingIndex(idx);
     setEditingName(state.names[idx]);
@@ -202,9 +298,8 @@ export default function Home() {
     setEditingIndex(null);
   }
 
-  // ── Score input ────────────────────────────────────────────────────────────
-
   function handleInput(idx: number, val: string) {
+    setActiveInputIdx(idx);
     setInputs((prev) => {
       const next = [...prev];
       next[idx] = val;
@@ -213,18 +308,24 @@ export default function Home() {
     setError("");
   }
 
-  function toggleSign(idx: number) {
+  function adjustInput(idx: number, delta: number) {
+    setActiveInputIdx(idx);
     setInputs((prev) => {
       const next = [...prev];
-      const val = next[idx];
-      if (val === "" || val === "0") return next;
-      next[idx] = val.startsWith("-") ? val.slice(1) : "-" + val;
+      const current = parseFloat(next[idx]) || 0;
+      next[idx] = String(current + delta);
       return next;
     });
     setError("");
   }
 
-  function handleFocus(e: React.FocusEvent<HTMLInputElement>) {
+  function applyQuickValue(val: number) {
+    const idx = activeInputIdx ?? 0;
+    adjustInput(idx, val);
+  }
+
+  function handleFocus(e: React.FocusEvent<HTMLInputElement>, idx: number) {
+    setActiveInputIdx(idx);
     e.target.select();
   }
 
@@ -235,7 +336,7 @@ export default function Home() {
     });
     const sum = parsed.reduce((a, b) => a + b, 0);
     if (sum !== 0) {
-      setError(`Tổng điểm hiện tại = ${sum}. Tổng phải bằng 0 để chốt ván.`);
+      setError(`Tổng điểm = ${sum}. Phải bằng 0 để xác nhận ván.`);
       return;
     }
     setState((prev) => {
@@ -303,8 +404,6 @@ export default function Home() {
     setShowResetConfirm(false);
   }
 
-  // ── Preset ─────────────────────────────────────────────────────────────────
-
   const presetCfg = preset ? PRESET_CONFIG[preset.type] : null;
   const presetReady =
     preset !== null &&
@@ -321,10 +420,9 @@ export default function Home() {
       if (slot === 1) {
         if (prev.player2 === idx) return prev;
         return { ...prev, player1: idx };
-      } else {
-        if (prev.player1 === idx) return prev;
-        return { ...prev, player2: idx };
       }
+      if (prev.player1 === idx) return prev;
+      return { ...prev, player2: idx };
     });
   }
 
@@ -336,7 +434,11 @@ export default function Home() {
     setError("");
   }
 
-  // ── Share ──────────────────────────────────────────────────────────────────
+  const openPreset = useCallback((type: PresetType) => {
+    setPressedAction(type);
+    setTimeout(() => setPressedAction(null), 150);
+    setPreset({ type, player1: null, player2: null });
+  }, []);
 
   function buildShareText(): string {
     const sorted = state.names
@@ -356,6 +458,7 @@ export default function Home() {
 
   async function handleShare() {
     const text = buildShareText();
+    setShowSettings(false);
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ text });
@@ -364,14 +467,10 @@ export default function Home() {
     }
     try {
       await navigator.clipboard.writeText(text);
-    } catch {
-      // fallback: select a textarea
-    }
+    } catch {}
     setShowCopied(true);
     setTimeout(() => setShowCopied(false), 2000);
   }
-
-  // ── Derived ────────────────────────────────────────────────────────────────
 
   const inputSum = inputs.reduce((a, v) => {
     const n = parseFloat(v);
@@ -380,297 +479,469 @@ export default function Home() {
   const hasAnyInput = inputs.some((v) => v !== "");
   const sumOk = inputSum === 0 && hasAnyInput;
 
-  const historyGrid = { gridTemplateColumns: `2.75rem repeat(${count}, 1fr)` };
+  const historyGrid = { gridTemplateColumns: `2.5rem repeat(${count}, 1fr)` };
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  const subtitle = gameStarted
+    ? `${state.history.length} ván · ${count} người chơi`
+    : `${count} người chơi · Chưa bắt đầu`;
 
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col items-center px-4 pt-8 pb-12">
+    <div className="min-h-screen bg-game flex flex-col">
+      <div className="flex-1 w-full max-w-lg mx-auto px-4 pt-4 pb-36 lg:pb-8">
 
-      {/* ── Header ── */}
-      <header className="w-full max-w-sm mb-6 text-center">
-        <h1 className="text-2xl font-extrabold tracking-tight text-zinc-100">
-          ♣ Bảng Điểm Sâm Lốc ♦
-        </h1>
-        <p className="text-sm text-zinc-500 mt-1 font-medium">
-          {gameStarted
-            ? `Ván thứ ${state.history.length} đã hoàn thành · ${count} người`
-            : `${count} người chơi · Chưa bắt đầu`}
-        </p>
-      </header>
-
-      {/* ── Score Board ── */}
-      <section className="w-full max-w-sm bg-zinc-900 rounded-3xl shadow-lg shadow-black/40 px-5 pt-4 pb-5 mb-5">
-
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
-            Tổng điểm hiện tại
-          </p>
-          {!gameStarted && (
-            <span className="text-[11px] text-zinc-600">
-              Nhấn tên để đổi
-            </span>
-          )}
-        </div>
-
-        <div className={`grid ${GRID_COLS[count]} gap-2`}>
-          {state.names.map((name, i) => (
-            <div key={i} className="flex flex-col items-center gap-1 relative">
-
-              {canRemove && (
-                <button
-                  className="absolute -top-1 -right-1 z-10 w-5 h-5 flex items-center justify-center rounded-full bg-rose-950 text-rose-400 text-[13px] font-bold leading-none hover:bg-rose-900 active:scale-90 transition-all duration-100"
-                  onClick={() => removePlayer(i)}
-                  aria-label={`Xóa ${name}`}
-                >
-                  ×
-                </button>
-              )}
-
-              {editingIndex === i ? (
-                <input
-                  ref={nameInputRef}
-                  className="w-full text-center text-sm font-bold border-b-2 border-blue-500 outline-none bg-transparent text-zinc-200"
-                  value={editingName}
-                  onChange={(e) => setEditingName(e.target.value)}
-                  onBlur={commitName}
-                  onKeyDown={(e) => e.key === "Enter" && commitName()}
-                  maxLength={10}
+        {/* Header */}
+        <header className="flex items-start justify-between gap-3 mb-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1.5">
+              {HEADER_SUITS.map((SuitIcon, i) => (
+                <SuitIcon
+                  key={i}
+                  className={`w-3 h-3 ${i === 1 || i === 3 ? "text-rose/40" : "text-muted"}`}
+                  strokeWidth={2}
                 />
-              ) : (
-                <button
-                  className="text-sm font-bold text-zinc-300 border-b-2 border-transparent active:border-blue-500 truncate w-full text-center transition-colors duration-150 py-2 min-h-[44px] flex items-center justify-center"
-                  onClick={() => startEditName(i)}
-                  title="Nhấn để đổi tên"
-                >
-                  {name}
-                </button>
-              )}
-
-              <span className={`text-2xl font-extrabold tabular-nums ${scoreClass(state.totals[i])}`}>
-                {fmt(state.totals[i])}
-              </span>
+              ))}
             </div>
-          ))}
-        </div>
-
-        {!gameStarted && (
-          <button
-            className={`mt-5 w-full rounded-2xl py-3 text-sm font-semibold border-2 border-dashed transition-all duration-150 ${
-              canAdd
-                ? "border-blue-700 text-blue-400 hover:bg-blue-950 active:bg-blue-900 active:scale-[0.98]"
-                : "border-zinc-700 text-zinc-600 cursor-not-allowed"
-            }`}
-            onClick={addPlayer}
-            disabled={!canAdd}
-          >
-            {canAdd
-              ? `+ Thêm người chơi (${count}/${MAX_PLAYERS})`
-              : `Đã đạt tối đa ${MAX_PLAYERS} người chơi`}
-          </button>
-        )}
-
-        {gameStarted && (
-          <p className="mt-4 text-center text-[11px] text-zinc-600 leading-relaxed">
-            Đặt lại trận để chỉnh sửa danh sách người chơi
-          </p>
-        )}
-      </section>
-
-      {/* ── Input Round ── */}
-      <section className="w-full max-w-sm bg-zinc-900 rounded-3xl shadow-lg shadow-black/40 px-5 py-4 mb-4">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500 mb-3">
-          Nhập điểm ván mới
-        </p>
-
-        {/* Quick Presets */}
-        <div className="mb-4">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-600 mb-2">
-            Chọn nhanh
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {(Object.entries(PRESET_CONFIG) as [PresetType, typeof PRESET_CONFIG[PresetType]][]).map(
-              ([type, cfg]) => (
-                <button
-                  key={type}
-                  className={`bg-zinc-800 active:scale-[0.97] font-semibold rounded-2xl py-2.5 text-sm transition-all duration-150 ${cfg.btnClass}`}
-                  onClick={() => setPreset({ type, player1: null, player2: null })}
-                >
-                  <span className="mr-1.5">{cfg.icon}</span>
-                  {cfg.label}
-                </button>
-              )
-            )}
+            <h1 className="heading-display text-foreground">
+              Bảng Điểm Sâm Lốc
+            </h1>
+            <p className="text-xs text-muted mt-1 font-medium">{subtitle}</p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-3 mb-4">
-          <div className="flex-1 h-px bg-zinc-800" />
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-600">
-            hoặc nhập tay
-          </span>
-          <div className="flex-1 h-px bg-zinc-800" />
-        </div>
+          <div className="relative shrink-0" ref={settingsRef}>
+            <button
+              type="button"
+              className="w-11 h-11 flex items-center justify-center rounded-2xl game-card-elevated text-muted hover:text-foreground hover:border-white/10 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
+              onClick={() => setShowSettings((v) => !v)}
+              aria-label="Cài đặt"
+            >
+              <Settings className="w-[18px] h-[18px]" strokeWidth={2} />
+            </button>
 
-        <div className="flex flex-col gap-3 mb-4">
-          {state.names.map((name, i) => (
-            <div key={i} className="flex items-center gap-3">
-              <span className="flex-1 text-base font-semibold text-zinc-200 truncate">
-                {name}
-              </span>
-              <div className="flex items-center gap-1.5">
+            {showSettings && (
+              <div className="absolute right-0 top-full mt-2 w-52 game-card-elevated shadow-2xl shadow-black/60 overflow-hidden z-40 animate-card-enter">
                 <button
                   type="button"
-                  className="w-10 h-10 rounded-xl bg-zinc-700 hover:bg-zinc-600 active:bg-zinc-500 active:scale-95 text-zinc-300 font-bold text-lg flex items-center justify-center transition-all duration-100 select-none"
-                  onClick={() => toggleSign(i)}
-                  aria-label="Đổi dấu"
+                  className="w-full px-4 py-3.5 flex items-center gap-2.5 text-sm font-medium text-foreground/80 hover:bg-white/[0.04] transition-colors duration-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  onClick={handleShare}
+                  disabled={state.history.length === 0}
                 >
-                  ±
+                  <Share2 className="w-4 h-4 text-muted" strokeWidth={2} />
+                  Chia sẻ kết quả
                 </button>
-                <input
-                  className="w-28 text-right border border-zinc-700 bg-zinc-800 rounded-2xl px-4 py-3 text-base font-bold text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-blue-500 focus:bg-zinc-700 transition-colors duration-150"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={inputs[i] ?? ""}
-                  onChange={(e) => handleInput(i, e.target.value)}
-                  onFocus={handleFocus}
-                />
+                <button
+                  type="button"
+                  className="w-full px-4 py-3.5 flex items-center gap-2.5 text-sm font-medium text-rose/90 hover:bg-rose-500/[0.06] transition-colors duration-200 border-t border-white/[0.06] cursor-pointer"
+                  onClick={() => {
+                    setShowSettings(false);
+                    setShowResetConfirm(true);
+                  }}
+                >
+                  <RotateCcw className="w-4 h-4" strokeWidth={2} />
+                  Trận mới
+                </button>
               </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Status Banner */}
-        <div
-          className={`rounded-2xl px-4 py-3 mb-4 flex items-center gap-2 border transition-all duration-300 ${
-            !hasAnyInput
-              ? "opacity-0 pointer-events-none h-0 py-0 mb-0 overflow-hidden border-transparent"
-              : sumOk
-              ? "bg-emerald-950 border-emerald-800"
-              : "bg-rose-950 border-rose-800"
-          }`}
-        >
-          <span
-            className={`text-sm font-semibold leading-snug ${
-              sumOk ? "text-emerald-400" : "text-rose-400"
-            }`}
-          >
-            {sumOk
-              ? "✓ Tổng ván này hợp lệ (= 0)"
-              : `⚠ Tổng điểm đang lệch: ${inputSum > 0 ? "+" : ""}${inputSum} (Phải bằng 0)`}
-          </span>
-        </div>
-
-        <button
-          className="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 active:scale-[0.98] text-white font-bold rounded-2xl py-4 text-base shadow-md shadow-blue-900 transition-all duration-150"
-          onClick={handleCommit}
-        >
-          Chốt điểm
-        </button>
-      </section>
-
-      {/* ── Action Buttons ── */}
-      <section className="w-full max-w-sm flex flex-col gap-3 mb-6">
-        <div className="flex gap-3">
-          <button
-            className="flex-1 bg-zinc-900 border border-amber-800/60 hover:bg-amber-950 active:bg-amber-900 active:scale-[0.97] text-amber-400 font-semibold rounded-2xl py-4 text-base transition-all duration-150 disabled:opacity-30 disabled:cursor-not-allowed"
-            onClick={handleUndo}
-            disabled={state.history.length === 0}
-          >
-            ↩ Hoàn tác
-          </button>
-          <button
-            className="flex-1 bg-zinc-900 border border-rose-800/60 hover:bg-rose-950 active:bg-rose-900 active:scale-[0.97] text-rose-400 font-semibold rounded-2xl py-4 text-base transition-all duration-150"
-            onClick={() => setShowResetConfirm(true)}
-          >
-            ✦ Trận mới
-          </button>
-        </div>
-        <button
-          className="w-full bg-zinc-900 border border-indigo-800/60 hover:bg-indigo-950 active:bg-indigo-900 active:scale-[0.98] text-indigo-400 font-semibold rounded-2xl py-4 text-base transition-all duration-150 disabled:opacity-30 disabled:cursor-not-allowed"
-          onClick={handleShare}
-          disabled={state.history.length === 0}
-        >
-          ↑ Chia sẻ kết quả
-        </button>
-      </section>
-
-      {/* ── History Table ── */}
-      {state.history.length > 0 && (
-        <section className="w-full max-w-sm bg-zinc-900 rounded-3xl shadow-lg shadow-black/40 overflow-hidden">
-
-          <div className="flex items-center justify-between px-5 py-3 border-b border-zinc-800">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
-              Lịch sử
-            </p>
-            <p className="text-xs font-semibold text-zinc-500">
-              {state.history.length} ván
-            </p>
+            )}
           </div>
+        </header>
 
-          <div
-            className="px-4 py-2.5 bg-zinc-800 border-b border-zinc-700 grid"
-            style={historyGrid}
-          >
-            <span />
-            {state.names.map((name, i) => (
-              <span
-                key={i}
-                className="text-[11px] font-bold text-zinc-400 text-center truncate uppercase tracking-wide"
-              >
-                {name}
-              </span>
-            ))}
-          </div>
+        {/* Scoreboard */}
+        <section className="mb-3">
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide snap-x snap-mandatory lg:grid lg:grid-cols-5 lg:overflow-visible lg:gap-2">
+            {state.names.map((name, i) => {
+              const rank = rankMap.get(i) ?? i + 1;
+              const isLeader = leaderIdx === i;
+              const isLast = lastIdx === i && !isLeader;
+              const isTopRank = rank === 1 && gameStarted;
+              const SuitIcon = PLAYER_SUITS[i % PLAYER_SUITS.length];
 
-          <div className="divide-y divide-zinc-800">
-            {[...state.history].reverse().map((round, ri) => {
-              const vanNum = state.history.length - ri;
               return (
                 <div
-                  key={ri}
-                  className="grid px-4 py-3 items-center"
-                  style={historyGrid}
+                  key={`${name}-${i}`}
+                  className={`relative shrink-0 w-[6.75rem] snap-start lg:w-auto animate-card-enter rounded-2xl border p-3 transition-all duration-300 cursor-default ${
+                    isLeader
+                      ? "border-emerald/25 bg-emerald/5 animate-leader-glow"
+                      : isLast
+                      ? "border-rose/12 bg-rose/[0.02]"
+                      : "border-white/[0.06] bg-card"
+                  }`}
                 >
-                  <span className="text-xs font-bold text-zinc-500">
-                    V{vanNum}
-                  </span>
-                  {round.map((score, i) => (
-                    <span
-                      key={i}
-                      className={`text-sm font-bold text-center tabular-nums ${scoreClass(score)}`}
+                  {canRemove && (
+                    <button
+                      type="button"
+                      className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full text-muted hover:text-rose hover:bg-rose-500/10 active:scale-90 transition-all duration-200 cursor-pointer"
+                      onClick={() => removePlayer(i)}
+                      aria-label={`Xóa ${name}`}
                     >
-                      {fmt(score)}
+                      <X className="w-3 h-3" strokeWidth={2.5} />
+                    </button>
+                  )}
+
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <SuitIcon className={`w-3.5 h-3.5 ${suitIconColor(i)}`} strokeWidth={2} />
+                    <span
+                      className={`text-[10px] font-bold tabular-nums ${
+                        isTopRank ? "text-gold" : "text-muted"
+                      }`}
+                    >
+                      #{rank}
                     </span>
-                  ))}
+                    {isTopRank && (
+                      <Crown className="w-3 h-3 text-gold/70" strokeWidth={2} />
+                    )}
+                  </div>
+
+                  {editingIndex === i ? (
+                    <input
+                      ref={nameInputRef}
+                      className="w-full text-sm font-bold border-b border-blue/50 outline-none bg-transparent text-foreground mb-1.5 focus-visible:ring-2 focus-visible:ring-blue/30 rounded-sm"
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      onBlur={commitName}
+                      onKeyDown={(e) => e.key === "Enter" && commitName()}
+                      maxLength={10}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-sm font-bold text-foreground/80 truncate w-full text-left mb-1.5 hover:text-foreground transition-colors duration-200 cursor-pointer"
+                      onClick={() => startEditName(i)}
+                      title="Nhấn để đổi tên"
+                    >
+                      {name}
+                    </button>
+                  )}
+
+                  <div className="score-display">
+                    <AnimatedScore value={state.totals[i]} />
+                  </div>
+
+                  {isLeader && gameStarted && (
+                    <p className="flex items-center gap-0.5 mt-1.5 text-[10px] font-semibold text-emerald/80">
+                      <Crown className="w-2.5 h-2.5" strokeWidth={2.5} />
+                      Dẫn đầu
+                    </p>
+                  )}
+                  {isLast && gameStarted && (
+                    <p className="flex items-center gap-0.5 mt-1.5 text-[10px] font-semibold text-rose/50">
+                      <TrendingDown className="w-2.5 h-2.5" strokeWidth={2.5} />
+                      Cuối bảng
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+
+            {canAdd && (
+              <button
+                type="button"
+                className="shrink-0 w-[6.75rem] snap-start lg:w-auto animate-card-enter rounded-2xl border border-dashed border-white/[0.1] p-3 flex flex-col items-center justify-center gap-1.5 min-h-[6.5rem] text-muted hover:text-blue hover:border-blue/30 hover:bg-blue/5 active:scale-[0.98] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/25"
+                onClick={addPlayer}
+                aria-label={`Thêm người chơi (${count}/${MAX_PLAYERS})`}
+              >
+                <UserPlus className="w-5 h-5" strokeWidth={2} />
+                <span className="text-xs font-bold">Thêm</span>
+                <span className="text-[10px] font-medium tabular-nums opacity-60">
+                  {count}/{MAX_PLAYERS}
+                </span>
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Input section */}
+        <section className="game-card p-4 mb-3">
+          <p className="label-caps mb-3">
+            Nhập kết quả ván
+          </p>
+
+          {/* Preset actions */}
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            {(Object.entries(PRESET_CONFIG) as [PresetType, (typeof PRESET_CONFIG)[PresetType]][]).map(
+              ([type, cfg]) => {
+                const { Icon } = cfg;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2.5 transition-all duration-200 active:scale-[0.96] cursor-pointer ${cfg.accentBg} ${cfg.accentBorder} hover:border-opacity-40 ${
+                      pressedAction === type ? "animate-action-press" : ""
+                    }`}
+                    onClick={() => openPreset(type)}
+                  >
+                    <Icon className={`w-5 h-5 ${cfg.iconColor}`} strokeWidth={2} />
+                    <span className="text-[10px] font-bold text-foreground leading-tight text-center">
+                      {cfg.label}
+                    </span>
+                    <span className={`text-[9px] font-medium tabular-nums ${cfg.accent} opacity-50`}>
+                      {presetHint(type, count)}
+                    </span>
+                  </button>
+                );
+              }
+            )}
+          </div>
+
+          {/* Player input rows */}
+          <div className="space-y-1.5 lg:grid lg:grid-cols-2 lg:gap-1.5 lg:space-y-0">
+            {state.names.map((name, i) => {
+              const inputVal = inputs[i] ?? "";
+              const parsed = parseFloat(inputVal);
+              const displayScore = isNaN(parsed) ? 0 : parsed;
+              const isActive = activeInputIdx === i;
+
+              return (
+                <div
+                  key={i}
+                  className={`flex flex-col gap-2 rounded-xl px-3 py-2.5 transition-all duration-150 cursor-pointer ${
+                    isActive
+                      ? "bg-white/[0.05] ring-1 ring-blue/25"
+                      : "bg-white/[0.02]"
+                  }`}
+                  onClick={() => setActiveInputIdx(i)}
+                >
+                  <span className="text-sm font-semibold text-foreground/80 leading-snug">
+                    {name}
+                  </span>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className="min-w-10 min-h-10 rounded-xl game-card-elevated text-muted flex items-center justify-center hover:bg-white/[0.06] hover:text-foreground active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        adjustInput(i, -1);
+                      }}
+                      aria-label={`Giảm điểm ${name}`}
+                    >
+                      <Minus className="w-4 h-4" strokeWidth={2.5} />
+                    </button>
+
+                    <input
+                      className={`input-field flex-1 min-w-0 h-10 px-2 text-center text-base font-black placeholder:text-muted/50 tabular-nums ${scoreClass(displayScore)}`}
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={inputVal}
+                      onChange={(e) => handleInput(i, e.target.value)}
+                      onFocus={(e) => handleFocus(e, i)}
+                    />
+
+                    <button
+                      type="button"
+                      className="min-w-10 min-h-10 rounded-xl game-card-elevated text-muted flex items-center justify-center hover:bg-white/[0.06] hover:text-foreground active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        adjustInput(i, 1);
+                      }}
+                      aria-label={`Tăng điểm ${name}`}
+                    >
+                      <Plus className="w-4 h-4" strokeWidth={2.5} />
+                    </button>
+                  </div>
                 </div>
               );
             })}
           </div>
-        </section>
-      )}
 
-      {/* ── Reset Confirmation Modal ── */}
+          {/* Quick values */}
+          <div className="flex items-center gap-1.5 mt-2.5">
+            <span className="text-[10px] text-muted font-medium shrink-0">Nhanh</span>
+            {QUICK_VALUES.map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="flex-1 min-h-9 rounded-lg bg-white/[0.03] border border-white/[0.06] text-xs font-bold text-muted hover:bg-blue/10 hover:text-blue hover:border-blue/15 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/25"
+                onClick={() => applyQuickValue(v)}
+              >
+                +{v}
+              </button>
+            ))}
+          </div>
+
+          {/* Validation */}
+          {hasAnyInput && (
+            <div
+              className={`mt-2.5 rounded-xl px-3 py-2 border text-xs font-semibold flex items-center gap-2 transition-all duration-200 ${
+                sumOk
+                  ? "bg-emerald/5 border-emerald/15 text-emerald"
+                  : "bg-rose/5 border-rose/15 text-rose"
+              }`}
+            >
+              {sumOk ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              )}
+              {sumOk
+                ? "Tổng ván hợp lệ (= 0)"
+                : `Tổng lệch ${inputSum > 0 ? "+" : ""}${inputSum} · cần = 0`}
+            </div>
+          )}
+
+          {error && (
+            <p className="mt-2 text-xs font-medium text-rose flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+              {error}
+            </p>
+          )}
+
+          {/* Desktop CTA */}
+          <div className="hidden lg:flex items-center gap-2 mt-3">
+            <button
+              type="button"
+              className="btn-commit flex-1 min-h-12 rounded-2xl text-sm tracking-wide active:scale-[0.98]"
+              onClick={handleCommit}
+              disabled={!sumOk}
+            >
+              XÁC NHẬN VÁN
+            </button>
+            <button
+              type="button"
+              className="btn-secondary min-h-12 px-4 text-sm active:scale-[0.98]"
+              onClick={handleUndo}
+              disabled={state.history.length === 0}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Undo2 className="w-4 h-4" strokeWidth={2} />
+                Hoàn tác
+              </span>
+            </button>
+            <button
+              type="button"
+              className="min-h-12 px-4 rounded-2xl border border-rose/15 text-rose/80 font-semibold text-sm hover:bg-rose/5 active:scale-[0.98] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose/30"
+              onClick={() => setShowResetConfirm(true)}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <RotateCcw className="w-4 h-4" strokeWidth={2} />
+                Đặt lại
+              </span>
+            </button>
+          </div>
+        </section>
+
+        {/* History */}
+        {state.history.length > 0 && (
+          <section className="game-card overflow-hidden mb-3">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.06]">
+              <p className="label-caps flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5" strokeWidth={2} />
+                Lịch sử
+              </p>
+              <span className="text-xs font-semibold text-muted tabular-nums">
+                {state.history.length} ván
+              </span>
+            </div>
+
+            <div
+              className="px-3 py-2 bg-white/[0.02] border-b border-white/[0.06] grid"
+              style={historyGrid}
+            >
+              <span />
+              {state.names.map((name, i) => (
+                <span
+                  key={i}
+                  className="text-[10px] font-bold text-muted text-center truncate"
+                >
+                  {name}
+                </span>
+              ))}
+            </div>
+
+            <div className="divide-y divide-white/[0.04] max-h-40 overflow-y-auto">
+              {[...state.history].reverse().map((round, ri) => {
+                const vanNum = state.history.length - ri;
+                return (
+                  <div
+                    key={ri}
+                    className="grid px-3 py-2 items-center hover:bg-white/[0.02] transition-colors"
+                    style={historyGrid}
+                  >
+                    <span className="text-[11px] font-bold text-muted tabular-nums">
+                      V{vanNum}
+                    </span>
+                    {round.map((score, j) => (
+                      <span
+                        key={j}
+                        className={`text-xs font-bold text-center tabular-nums ${scoreClass(score)}`}
+                      >
+                        {fmt(score)}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* Sticky mobile CTA */}
+      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden">
+        <div className="bg-gradient-to-t from-background via-background/95 to-transparent pt-3 px-4 pb-5">
+          <button
+            type="button"
+            className="btn-commit w-full min-h-14 rounded-2xl text-sm tracking-widest active:scale-[0.98]"
+            onClick={handleCommit}
+            disabled={!sumOk}
+          >
+            XÁC NHẬN VÁN
+          </button>
+          <div className="flex gap-2 mt-2">
+            <button
+              type="button"
+              className="btn-secondary flex-1 min-h-11 text-sm backdrop-blur-sm bg-card/95 active:scale-[0.98]"
+              onClick={handleUndo}
+              disabled={state.history.length === 0}
+            >
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <Undo2 className="w-3.5 h-3.5" strokeWidth={2} />
+                Hoàn tác
+              </span>
+            </button>
+            <button
+              type="button"
+              className="flex-1 min-h-11 rounded-xl border border-rose/15 bg-card/95 text-rose/80 font-semibold text-sm backdrop-blur-sm active:scale-[0.98] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose/30"
+              onClick={() => setShowResetConfirm(true)}
+            >
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={2} />
+                Đặt lại
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Reset modal */}
       {showResetConfirm && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center px-6 z-50">
-          <div className="bg-zinc-900 border border-zinc-700 rounded-3xl p-6 w-full max-w-xs shadow-2xl">
-            <div className="text-3xl text-center mb-3">🎴</div>
-            <h3 className="text-lg font-extrabold text-zinc-100 text-center mb-2">
+        <div className="modal-overlay fixed inset-0 flex items-center justify-center px-6 z-50">
+          <div className="modal-panel animate-card-enter">
+            <div className="flex justify-center gap-2 mb-4">
+              {HEADER_SUITS.map((SuitIcon, i) => (
+                <SuitIcon
+                  key={i}
+                  className={`w-5 h-5 ${i === 1 || i === 3 ? "text-rose/50" : "text-muted"}`}
+                  strokeWidth={1.5}
+                />
+              ))}
+            </div>
+            <h3 className="heading-display text-foreground text-center mb-2">
               Bắt đầu trận mới?
             </h3>
-            <p className="text-sm text-zinc-400 text-center mb-6 leading-relaxed">
-              Toàn bộ điểm số và lịch sử ván đấu sẽ bị xóa sạch. Danh sách người chơi được giữ nguyên.
+            <p className="text-sm text-muted text-center mb-6 leading-relaxed">
+              Toàn bộ điểm và lịch sử ván sẽ bị xóa. Danh sách người chơi được giữ nguyên.
             </p>
             <div className="flex gap-3">
               <button
-                className="flex-1 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-300 font-semibold rounded-2xl py-3 transition-colors duration-150"
+                type="button"
+                className="btn-ghost flex-1 min-h-12 active:scale-[0.98]"
                 onClick={() => setShowResetConfirm(false)}
               >
                 Hủy
               </button>
               <button
-                className="flex-1 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-bold rounded-2xl py-3 shadow-md shadow-rose-900 transition-colors duration-150"
+                type="button"
+                className="btn-danger flex-1 min-h-12 active:scale-[0.98]"
                 onClick={handleReset}
               >
                 Xác nhận
@@ -680,33 +951,34 @@ export default function Home() {
         </div>
       )}
 
-      {/* ── Copied Toast ── */}
+      {/* Toast */}
       <div
-        className={`fixed bottom-8 left-1/2 -translate-x-1/2 bg-zinc-800 border border-zinc-600 text-zinc-100 text-sm font-semibold px-5 py-3 rounded-2xl shadow-xl transition-all duration-300 pointer-events-none z-50 ${
+        className={`fixed bottom-28 lg:bottom-8 left-1/2 -translate-x-1/2 game-card-elevated text-foreground text-sm font-semibold px-5 py-3 shadow-xl transition-all duration-300 pointer-events-none z-50 flex items-center gap-2 ${
           showCopied ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
         }`}
       >
-        ✓ Đã sao chép vào clipboard
+        <Check className="w-4 h-4 text-emerald" strokeWidth={2.5} />
+        Đã sao chép
       </div>
 
-      {/* ── Preset Bottom Sheet ── */}
+      {/* Preset bottom sheet */}
       {preset && presetCfg && (
         <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-end justify-center z-50 px-4 pb-6"
+          className="modal-overlay fixed inset-0 flex items-end justify-center z-50 px-4 pb-6"
           onClick={(e) => e.target === e.currentTarget && setPreset(null)}
         >
-          <div className="bg-zinc-900 border border-zinc-700 rounded-3xl p-5 w-full max-w-sm shadow-2xl">
-
-            {/* Sheet header */}
+          <div className="modal-panel w-full max-w-sm animate-card-enter !p-5">
             <div className="text-center mb-5">
-              <span className="text-xl text-zinc-300">{presetCfg.icon}</span>
-              <h3 className="text-base font-extrabold text-zinc-100 mt-0.5">
+              <presetCfg.Icon className={`w-7 h-7 mx-auto ${presetCfg.iconColor}`} strokeWidth={2} />
+              <h3 className="text-base font-black text-foreground mt-2 tracking-tight">
                 {presetCfg.label}
               </h3>
+              <p className={`text-xs mt-0.5 tabular-nums ${presetCfg.accent} opacity-50`}>
+                {presetHint(preset.type, count)}
+              </p>
             </div>
 
-            {/* Player 1 */}
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500 mb-2">
+            <p className="label-caps mb-2 !tracking-[0.12em]">
               {presetCfg.p1Label}
             </p>
             <div className={`grid ${GRID_COLS[count]} gap-2 mb-4`}>
@@ -716,12 +988,13 @@ export default function Home() {
                 return (
                   <button
                     key={i}
-                    className={`py-2.5 rounded-2xl text-sm font-bold transition-all duration-150 ${
+                    type="button"
+                    className={`py-3 rounded-xl text-sm font-bold transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                       isSelected
                         ? presetCfg.sel1Class
                         : isDisabled
-                        ? "bg-zinc-800 text-zinc-600 cursor-not-allowed"
-                        : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 active:scale-[0.97]"
+                        ? "bg-white/[0.03] text-muted cursor-not-allowed"
+                        : "bg-white/[0.04] text-foreground/80 hover:bg-white/[0.07]"
                     }`}
                     onClick={() => !isDisabled && selectPresetPlayer(1, i)}
                   >
@@ -731,10 +1004,9 @@ export default function Home() {
               })}
             </div>
 
-            {/* Player 2 (two-player presets only) */}
             {presetCfg.twoPlayers && (
               <>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500 mb-2">
+                <p className="label-caps mb-2 !tracking-[0.12em]">
                   {presetCfg.p2Label}
                 </p>
                 <div className={`grid ${GRID_COLS[count]} gap-2 mb-4`}>
@@ -744,12 +1016,13 @@ export default function Home() {
                     return (
                       <button
                         key={i}
-                        className={`py-2.5 rounded-2xl text-sm font-bold transition-all duration-150 ${
+                        type="button"
+                        className={`py-3 rounded-xl text-sm font-bold transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                           isSelected
                             ? (presetCfg.sel2Class ?? "bg-rose-600 text-white")
                             : isDisabled
-                            ? "bg-zinc-800 text-zinc-600 cursor-not-allowed"
-                            : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700 active:scale-[0.97]"
+                            ? "bg-white/[0.03] text-muted cursor-not-allowed"
+                            : "bg-white/[0.04] text-foreground/80 hover:bg-white/[0.07]"
                         }`}
                         onClick={() => !isDisabled && selectPresetPlayer(2, i)}
                       >
@@ -761,19 +1034,21 @@ export default function Home() {
               </>
             )}
 
-            {/* Score preview */}
             {previewScores && (
-              <div className="bg-zinc-800 rounded-2xl px-4 py-3 mb-4">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-600 mb-2">
+              <div className="bg-white/[0.03] rounded-xl px-4 py-3 mb-4 border border-white/[0.06]">
+                <p className="label-caps mb-2 !tracking-[0.12em] flex items-center gap-1.5">
+                  <Layers className="w-3 h-3" strokeWidth={2} />
                   Kết quả ván này
                 </p>
                 <div className={`grid ${GRID_COLS[count]} gap-1`}>
                   {state.names.map((name, i) => (
                     <div key={i} className="flex flex-col items-center">
-                      <span className="text-[10px] text-zinc-500 truncate w-full text-center mb-0.5">
+                      <span className="text-[10px] text-muted truncate w-full text-center">
                         {name}
                       </span>
-                      <span className={`text-lg font-extrabold tabular-nums ${scoreClass(previewScores[i])}`}>
+                      <span
+                        className={`text-base font-extrabold tabular-nums ${scoreClass(previewScores[i])}`}
+                      >
                         {previewScores[i] === 0 ? "0" : fmt(previewScores[i])}
                       </span>
                     </div>
@@ -782,19 +1057,20 @@ export default function Home() {
               </div>
             )}
 
-            {/* Actions */}
             <div className="flex gap-3">
               <button
-                className="flex-1 bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-zinc-300 font-semibold rounded-2xl py-3 transition-colors duration-150"
+                type="button"
+                className="btn-ghost flex-1 min-h-12 active:scale-[0.98]"
                 onClick={() => setPreset(null)}
               >
                 Hủy
               </button>
               <button
-                className={`flex-1 font-bold rounded-2xl py-3 shadow-md transition-all duration-150 ${
+                type="button"
+                className={`flex-1 min-h-12 rounded-2xl font-bold active:scale-[0.98] transition-all duration-200 cursor-pointer focus-visible:outline-none ${
                   presetReady
-                    ? "bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white shadow-blue-900"
-                    : "bg-zinc-700 text-zinc-500 cursor-not-allowed"
+                    ? "btn-commit"
+                    : "btn-ghost text-muted cursor-not-allowed"
                 }`}
                 onClick={applyPreset}
                 disabled={!presetReady}
